@@ -21,6 +21,7 @@ AL.routes.push(['/settings', el => {
     ${tg('dataSaver', 'توفير البيانات', 'إخفاء الصور في الأخبار والإعلانات', 'data_saver_on')}`)}
   ${grp('الإشعارات والتنبيهات', `
     ${tg('notif', 'إشعارات الأخبار', 'تنبيهات داخل الصفحة، وإشعارات المتصفح عند منح الإذن', 'notifications')}
+    <div id="pushrow"></div>
     ${perm !== 'unsupported' && perm !== 'granted' ? '<div class="setrow"><span class="material-symbols-rounded si">notifications_active</span><div style="flex:1">إشعارات المتصفح<div class="dim sm">لتصلك التنبيهات والصفحة في الخلفية</div></div><button class="btn ghost" data-perm>تفعيل</button></div>' : ''}
     ${tg('sound', 'التنبيه الصوتي', '', 'volume_up', !n)}${tg('vibrate', 'الاهتزاز', 'على الأجهزة التي تدعمه', 'vibration', !n)}
     ${tg('digest', 'الملخص اليومي', 'أهم 5 أخبار بدل كل خبر', 'today', !n)}
@@ -42,6 +43,7 @@ AL.routes.push(['/settings', el => {
     <a class="setrow" href="https://t.me/aldeereh" target="_blank" rel="noopener"><span class="material-symbols-rounded si">send</span><div style="flex:1">تيليجرام</div></a>
     <a class="setrow" href="https://www.aldeereh.com" target="_blank" rel="noopener"><span class="material-symbols-rounded si">language</span><div style="flex:1">aldeereh.com</div></a>`)}
   <div class="dim sm" style="text-align:center;margin-top:16px">أصداء الديرة · الإصدار ٢٫٠</div>`;
+  AL.pushRow && AL.pushRow(el);
 }]);
 
 document.addEventListener('click', e => {

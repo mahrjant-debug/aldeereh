@@ -1,0 +1,21 @@
+name: push-cron
+# يفحص الأخبار الجديدة ويرسل الإشعارات للمشتركين (كل ٥ دقائق تقريباً)
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch: {}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call /api/cron
+        env:
+          KEY: ${{ secrets.CRON_KEY }}
+          SITE: ${{ vars.SITE_URL || 'https://aldeereh.pages.dev' }}
+        run: |
+          [ -n "$KEY" ] || { echo "CRON_KEY secret is not set"; exit 0; }
+          for i in $(seq 1 30); do
+            r=$(curl -fsS --max-time 50 "$SITE/api/cron?key=$KEY" || echo '{"error":"request failed"}')
+            echo "$r"
+            echo "$r" | grep -q '"more":true' || break
+          done
