@@ -44,6 +44,7 @@ AL.routes.push(['/settings', el => {
     <a class="setrow" href="https://www.aldeereh.com" target="_blank" rel="noopener"><span class="material-symbols-rounded si">language</span><div style="flex:1">aldeereh.com</div></a>`)}
   <div class="dim sm" style="text-align:center;margin-top:16px">أصداء الديرة · الإصدار ٢٫٠</div>`;
   AL.pushRow && AL.pushRow(el);
+  el.insertAdjacentHTML('beforeend', '<p class="dim sm" style="text-align:center;margin:24px 0 8px"><a href="/admin">دخول الإدارة</a></p>');
 }]);
 
 document.addEventListener('click', e => {
