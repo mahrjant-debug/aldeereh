@@ -59,6 +59,26 @@ function interstitial() {
   AL.openModal(`<div class="inter"><span class="ad-tag">إعلان</span><a href="${esc(ad.link)}" target="_blank" rel="noopener sponsored" data-inter="0"><img src="${esc(ad.img)}" alt="${esc(ad.title)}"></a><button class="btn gl" id="skipb" data-skip disabled>تخطّي بعد ٥</button></div>`);
   let n = 5; const t = setInterval(() => { const b = $('#skipb'); if (!b) { clearInterval(t); return; } n--; if (n <= 0) { b.disabled = false; b.textContent = 'تخطّي'; clearInterval(t); } else b.textContent = 'تخطّي بعد ' + AR(n); }, 1000);
 }
+/* إعلان صفحة الخبر: يظهر بعد ثوانٍ محددة بحجمه المحدد ثم يختفي بعد مدة محددة */
+AL.articleAd = async p => {
+  const old = $('#aad'); if (old) old.remove(); document.body.classList.remove('aad-on');
+  if (S.settings.dataSaver || S.saver || !S.online) return;
+  const list = ((await AL.loadAdData()) || []).filter(a => a.slot === 'article'); if (!list.length) return;
+  const a = list[Math.floor(Math.random() * list.length)], here = location.pathname;
+  const hide = () => { const e = $('#aad'); if (e) e.remove(); document.body.classList.remove('aad-on'); };
+  clearTimeout(AL.timers.aad); clearTimeout(AL.timers.aah);
+  AL.timers.aad = setTimeout(() => {
+    if (location.pathname !== here || document.hidden && false) return;
+    const sz = a.w ? `width:min(${a.w}px,calc(100vw - 24px));${a.h ? `aspect-ratio:${a.w}/${a.h};` : ''}` : '';
+    const inner = (a.img ? `<img src="${esc(a.img)}" alt="${esc(a.title)}">` : '') + (a.text ? `<div class="aad-t">${esc(a.text)}${a.btn ? `<span class="aad-b">${esc(a.btn)}</span>` : ''}</div>` : '');
+    const d = document.createElement('div'); d.id = 'aad'; d.className = a.img && !a.text ? 'img' : 'txt';
+    d.innerHTML = `<a href="/api/ad-go?id=${a.id}" target="_blank" rel="noopener sponsored" style="${sz}">${inner}</a><button class="aad-x" aria-label="إغلاق">×</button><span class="ad-tag">إعلان</span>${a.dur ? `<i class="aad-p" style="animation-duration:${a.dur}s"></i>` : ''}`;
+    document.body.appendChild(d); document.body.classList.add('aad-on'); requestAnimationFrame(() => d.classList.add('on'));
+    d.querySelector('.aad-x').onclick = hide;
+    if (Math.random() < 0.1) { try { fetch('/api/ad-go', { method: 'POST', body: JSON.stringify({ id: a.id }), keepalive: true }); } catch (e) {} }
+    if (a.dur) AL.timers.aah = setTimeout(hide, a.dur * 1000);
+  }, a.delay * 1000);
+};
 const AR = AL.AR;
 AL.initAds = async () => { await build(); await fetchAds(); setInterval(fetchAds, 15 * 60 * 1000); };
 })();

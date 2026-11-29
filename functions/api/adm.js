@@ -16,14 +16,17 @@ export async function onRequestPost({ request, env }) {
   const id = b.id ? String(b.id).replace(/[^a-z0-9]/gi, '') : Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const old = b.id ? await env.PUSH.get('ad:' + id, 'json') : null;
   if (b.id && !old) return J({ error: 'not found' }, 404);
-  const slot = b.slot === 'sponsor' ? 'sponsor' : 'strip', link = clip(b.link, 500);
+  const slot = ['sponsor', 'article'].includes(b.slot) ? b.slot : 'strip', link = clip(b.link, 500);
   if (!/^https?:\/\//i.test(link)) return J({ error: 'الرابط يجب أن يبدأ بـ https://' }, 400);
   if (slot === 'sponsor' && !clip(b.cat, 60)) return J({ error: 'اختر القسم' }, 400);
-  const rec = { id, t: old ? old.t : Date.now(), v: old ? old.v : 0, title: clip(b.title, 100) || 'إعلان', link, slot, cat: slot === 'sponsor' ? clip(b.cat, 60) : '', sponsor: clip(b.sponsor, 60), start: date(b.start), end: date(b.end), on: b.on !== false };
+  const num = (x, lo, hi) => Math.max(lo, Math.min(hi, Math.round(+x || 0)));
+  const text = clip(b.text, 220);
+  if (slot === 'article' && !b.img && !(old && old.v) && !text) return J({ error: 'أضف صورة أو نصاً للإعلان' }, 400);
+  const rec = { id, t: old ? old.t : Date.now(), v: old ? old.v : 0, delay: slot === 'article' ? num(b.delay, 0, 300) : 0, dur: slot === 'article' ? num(b.dur, 0, 300) : 0, w: slot === 'article' ? num(b.w, 0, 1200) : 0, h: slot === 'article' ? num(b.h, 0, 1200) : 0, text: slot === 'article' ? text : '', btn: slot === 'article' ? clip(b.btn, 30) : '', title: clip(b.title, 100) || 'إعلان', link, slot, cat: slot === 'sponsor' ? clip(b.cat, 60) : '', sponsor: clip(b.sponsor, 60), start: date(b.start), end: date(b.end), on: b.on !== false };
   if (b.img) {
     if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(b.img) || b.img.length > 3e6) return J({ error: 'الصورة غير صالحة أو كبيرة' }, 400);
     await env.PUSH.put('adimg:' + id, b.img); rec.v = (rec.v || 0) + 1;
-  } else if (!old) return J({ error: 'أضف صورة الإعلان' }, 400);
+  } else if (!old && slot !== 'article') return J({ error: 'أضف صورة الإعلان' }, 400);
   await env.PUSH.put('ad:' + id, JSON.stringify(rec));
   return J({ ok: true, id });
 }

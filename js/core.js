@@ -231,7 +231,7 @@ function pageHome() {
   ${section('المزيد من الأخبار', '', `<div class="list wide">${rest.slice(5, 9).map(p => row(p)).join('')}</div><div class="grid">${rest.slice(9).map(card).join('')}</div>`)}
   <div id="installbox"></div>`;
 }
-function stopTimers() { Object.values(AL.timers).forEach(t => clearInterval(t)); AL.timers = {}; }
+function stopTimers() { Object.values(AL.timers).forEach(t => { clearInterval(t); clearTimeout(t); }); AL.timers = {}; const e = $('#aad'); if (e) e.remove(); document.body.classList.remove('aad-on'); }
 AL.stopTimers = stopTimers;
 function startHome(el) {
   stopTimers();
@@ -427,6 +427,7 @@ async function pageArticle(kind, id, el) {
   }
   if (!AL.live(link(p))) return;
   AL.logRead && AL.logRead(p);
+  if (AL.articleAd) AL.articleAd(p);
   if (kind === 'news') AL.loadVideo(p);
   loadComments(p);
   const rel = S.posts.filter(x => x.id !== p.id && (x.catKeys || []).some(k => (p.catKeys || []).includes(k))).slice(0, 3);

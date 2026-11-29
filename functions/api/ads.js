@@ -6,6 +6,6 @@ export async function onRequestGet({ env }) {
   if (!env.PUSH) return J({ ads: [] });
   const l = await env.PUSH.list({ prefix: 'ad:', limit: 100 }), d = today();
   const ads = (await Promise.all(l.keys.map(k => env.PUSH.get(k.name, 'json')))).filter(a => a && live(a, d))
-    .map(a => ({ id: a.id, title: a.title, link: a.link, slot: a.slot, cat: a.cat || '', sponsor: a.sponsor || '', img: '/api/ad-img?id=' + a.id + '&v=' + (a.v || 0) }));
+    .map(a => ({ id: a.id, title: a.title, link: a.link, slot: a.slot, cat: a.cat || '', sponsor: a.sponsor || '', img: a.v ? '/api/ad-img?id=' + a.id + '&v=' + a.v : '', delay: a.delay || 0, dur: a.dur || 0, w: a.w || 0, h: a.h || 0, text: a.text || '', btn: a.btn || '' }));
   return J({ ads });
 }
