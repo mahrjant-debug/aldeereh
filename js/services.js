@@ -6,7 +6,7 @@ const R = (path, fn) => AL.routes.push([path, fn]);
 AL.services = [
   { n: 'الصلاة والطقس', i: 'mosque', h: '/prayer' }, { n: 'التقويم', i: 'calendar_month', h: '/calendar' }, { n: 'دليل المنيزلة', i: 'travel_explore', h: '/directory' },
   { n: 'استطلاع الأسبوع', i: 'ballot', h: '/poll' }, { n: 'الوظائف', i: 'work', h: '/jobs' }, { n: 'عن المنيزلة', i: 'info', h: '/about' },
-  { n: 'متابعاتي', i: 'notifications_active', h: '/follows' }, { n: 'الودجت', i: 'widgets', h: '/widget' }, { n: 'أرسل خبرك', i: 'add_a_photo', h: '/send' }
+  { n: 'متابعاتي', i: 'notifications_active', h: '/follows' }, { n: 'الودجت', i: 'widgets', h: '/widget' }, { n: 'بلّغ عن خبر', i: 'add_a_photo', h: '/send' }
 ];
 const pad = n => String(n).padStart(2, '0');
 const hm12 = hm => { const [h, m] = hm.split(':').map(Number); return AR(((h + 11) % 12) + 1) + ':' + AR(pad(m)) + ' ' + (h >= 12 ? 'م' : 'ص'); };
@@ -165,24 +165,36 @@ R('/follows', el => {
 let files = [], loc = null;
 const thumbs = () => $('#sthumbs') && ($('#sthumbs').innerHTML = files.map((f, i) => `<div class="th"><img src="${URL.createObjectURL(f)}" alt=""><button data-rmf="${i}" aria-label="حذف">×</button></div>`).join(''));
 R('/send', el => {
-  AL.setMeta('أرسل خبرك', 'شارك الصحيفة خبراً أو صوراً'); files = []; loc = null;
-  el.innerHTML = page('أرسل خبرك', `<p class="dim">اكتب الخبر وأرفق الصور، وسيصل إلى واتساب الصحيفة.</p>
-  <form id="sform2"><input name="n" placeholder="الاسم (اختياري)" maxlength="60"><textarea name="t" rows="5" required placeholder="اكتب تفاصيل الخبر…"></textarea>
+  AL.setMeta('بلّغ عن خبر', 'شارك الصحيفة خبراً أو صوراً'); files = []; loc = null;
+  const cats = ['أخبار منيزلاوية', 'أفراح ومسرات', 'الأحداث والوفايات', 'رياضة', 'تعليم', 'وظائف وتسجيلات', 'أخرى'];
+  el.innerHTML = page('بلّغ عن خبر', `<p class="dim">اكتب الخبر وأرفق الصور، وسيصل مباشرة إلى فريق التحرير للمراجعة والنشر.</p>
+  <form id="sform2"><select name="cat" aria-label="القسم">${cats.map(c => `<option>${c}</option>`).join('')}</select>
+  <input name="title" required minlength="5" maxlength="140" placeholder="عنوان الخبر">
+  <textarea name="t" rows="6" required minlength="10" maxlength="3000" placeholder="تفاصيل الخبر: ماذا حدث؟ أين؟ متى؟"></textarea>
+  <input name="n" placeholder="الاسم (اختياري)" maxlength="60"><input name="ph" type="tel" inputmode="tel" placeholder="رقم جوال للتواصل (اختياري)" maxlength="20">
+  <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0">
   <div class="dim sm" id="serr" style="color:#C0392B"></div><div id="sthumbs" class="thumbs"></div>
   <div class="acts" style="justify-content:flex-start"><label class="btn ghost"><span class="material-symbols-rounded">image</span>إضافة صور<input type="file" accept="image/*" multiple hidden id="sfiles"></label><button type="button" class="btn ghost" data-loc><span class="material-symbols-rounded">my_location</span><span id="loct">إضافة موقعي</span></button></div>
-  <button class="btn big" type="submit">إرسال إلى الصحيفة</button></form>`);
+  <button class="btn big" type="submit" id="sbtn">إرسال الخبر</button></form>`);
 });
+const shrink = f => new Promise(res => { const u = URL.createObjectURL(f), i = new Image(); i.onload = () => { const k = Math.min(1, 1280 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', 0.72)); }; i.onerror = () => res(null); i.src = u; });
 async function sendNews(form) {
-  const d = new FormData(form), text = (d.get('t') || '').trim(), err = $('#serr');
-  if (text.length < 5) { err.textContent = 'اكتب تفاصيل الخبر'; return; }
-  const msg = ['خبر من قارئ — موقع أصداء الديرة', (d.get('n') || '').trim() ? 'الاسم: ' + d.get('n').trim() : '', text, loc ? 'الموقع: ' + loc : ''].filter(Boolean).join('\n');
+  const d = new FormData(form), err = $('#serr'), btn = $('#sbtn'), title = (d.get('title') || '').trim(), text = (d.get('t') || '').trim();
+  if (title.length < 5 || text.length < 10) { err.textContent = 'اكتب عنواناً وتفاصيل كافية'; return; }
+  err.textContent = ''; btn.disabled = true; btn.textContent = 'جارٍ الإرسال…';
+  const fallback = () => { const msg = ['خبر من قارئ — أصداء الديرة', title, text, (d.get('n') || '').trim() ? 'الاسم: ' + d.get('n').trim() : '', loc ? 'الموقع: ' + loc : ''].filter(Boolean).join('\n'); return 'https://wa.me/966594002003?text=' + encodeURIComponent(msg); };
   try {
-    if (files.length && navigator.canShare && navigator.canShare({ files })) await navigator.share({ files, text: msg });
-    else { window.open('https://wa.me/966594002003?text=' + encodeURIComponent(msg), '_blank'); if (files.length) toast('أرفق الصور في محادثة واتساب بعد فتحها'); }
-  } catch (e) { return; }
-  form.reset(); files = []; loc = null; thumbs();
+    const images = (await Promise.all(files.slice(0, 4).map(shrink))).filter(Boolean);
+    const r = await fetch('/api/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title, text, cat: d.get('cat'), name: d.get('n'), phone: d.get('ph'), loc: loc || '', website: d.get('website'), images }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'تعذّر الإرسال');
+    files = []; loc = null;
+    form.outerHTML = `<div class="card" style="text-align:center;padding:24px"><span class="material-symbols-rounded" style="font-size:48px;color:var(--g,#4E9A38)">check_circle</span><h2>وصلنا خبرك، شكراً لك</h2><p class="dim">سيراجعه فريق التحرير وينشره عند التأكد منه.</p><div class="acts" style="justify-content:center"><a class="btn" href="/send" data-link>إرسال خبر آخر</a><a class="btn ghost" href="/" data-link>الرئيسية</a></div></div>`;
+  } catch (e) {
+    err.innerHTML = esc(e.message || 'تعذّر الإرسال') + ' — <a href="' + fallback() + '" target="_blank" rel="noopener">أرسله عبر واتساب</a>'; btn.disabled = false; btn.textContent = 'إرسال الخبر';
+  }
 }
-document.addEventListener('change', e => { if (e.target.id === 'sfiles') { files = [...files, ...e.target.files].slice(0, 6); thumbs(); e.target.value = ''; } });
+document.addEventListener('change', e => { if (e.target.id === 'sfiles') { files = [...files, ...e.target.files].slice(0, 4); thumbs(); e.target.value = ''; } });
 document.addEventListener('submit', e => { if (e.target.id === 'sform2') { e.preventDefault(); sendNews(e.target); } });
 
 /* ================= الودجت ================= */
