@@ -6,7 +6,8 @@
 button,a.b{font:inherit;border:1px solid var(--l);background:var(--c);color:var(--t);border-radius:12px;padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block}button.p{background:var(--g);border-color:var(--g);color:#fff}button.x{color:#c0392b}
 select,input{font:inherit;width:100%;margin:0 0 8px;color:var(--t);padding:12px;border-radius:12px;border:1px solid var(--l);background:var(--c)}[hidden]{display:none!important}.imgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.imgs img{width:110px;height:110px;object-fit:cover;border-radius:12px}.tag{background:var(--g);color:#fff;border-radius:99px;padding:2px 10px;font-size:13px}pre{white-space:pre-wrap;font:inherit;margin:8px 0}</style></head>
 <body><div class="w"><h1>أخبار القرّاء</h1><div id="login" class="card"><p>أدخل مفتاح الإدارة:</p><input id="k" type="password" autocomplete="off" placeholder="المفتاح"><div class="row"><button class="p" id="go">دخول</button></div><div class="d" id="err"></div></div>
-<div id="app" hidden><div class="row" style="margin:0 0 12px"><button class="p" data-tab="news">أخبار القرّاء</button><button data-tab="ads">الإعلانات والرعاة</button></div>
+<div id="app" hidden><div class="row" style="margin:0 0 12px"><button class="p" data-tab="news">أخبار القرّاء</button><button data-tab="ads">الإعلانات والرعاة</button><button data-tab="rep">التقرير الأسبوعي</button></div>
+<div id="repp" hidden><div class="row" style="margin:0 0 12px"><button class="p" id="repgo">إنشاء تقرير الآن</button><span class="d" id="repm"></span></div><div id="repb"></div></div>
 <div id="adp" hidden><div class="card"><h3 style="margin:0 0 8px" id="aft">إعلان جديد</h3>
 <select id="a_slot"><option value="strip">شريط إعلاني عائم (يظهر في كل الصفحات)</option><option value="sponsor">راعي قسم (يظهر أعلى القسم)</option></select>
 <select id="a_cat" hidden><option>أخبار منيزلاوية</option><option>أفراح ومسرات</option><option>الأحداث والوفايات</option><option>تعليم</option><option>رياضة</option><option>أخبار الوطن</option><option>عين على الأحساء</option><option>وظائف وتسجيلات</option><option>مقالات</option></select>
@@ -45,10 +46,20 @@ $('#a_save').onclick=async()=>{const m=$('#a_msg');m.textContent='جارٍ ال�
  if(f){body.img=await shrinkImg(f);if(!body.img){m.textContent='تعذّر قراءة الصورة';return}}
  const r=await adApi({method:'POST',body:JSON.stringify(body)}),j=await r.json();m.textContent=r.ok?'تم الحفظ ✓':(j.error||'تعذّر الحفظ');if(r.ok){fclear();loadAds()}};
 document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;const D=t.dataset;
- if(D.tab){$('#adp').hidden=D.tab!=='ads';$('#newsp').hidden=D.tab==='ads';document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('p',b===t));if(D.tab==='ads')loadAds()}
+ if(D.tab){$('#adp').hidden=D.tab!=='ads';$('#repp').hidden=D.tab!=='rep';$('#newsp').hidden=D.tab!=='news';if(D.tab==='rep')loadRep();document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('p',b===t));if(D.tab==='ads')loadAds()}
  else if(D.aedit){const a=window.__ads[D.aedit];EDIT=a.id;$('#aft').textContent='تعديل: '+a.title;$('#a_slot').value=a.slot;fsync();$('#a_cat').value=a.cat||$('#a_cat').value;$('#a_title').value=a.title;$('#a_sponsor').value=a.sponsor||'';$('#a_link').value=a.link;$('#a_start').value=a.start||'';$('#a_end').value=a.end||'';scrollTo(0,0)}
  else if(D.atog){const a=window.__ads[D.atog];await adApi({method:'POST',body:JSON.stringify({id:a.id,title:a.title,link:a.link,slot:a.slot,cat:a.cat,sponsor:a.sponsor,start:a.start,end:a.end,on:a.on===false})});loadAds()}
  else if(D.adel){if(confirm('حذف الإعلان نهائياً؟')){await adApi({method:'DELETE'},'?id='+D.adel);loadAds()}}});
+
+const dl=(n,p)=>p==null?'':` <span class="d">(${n-p>=0?'+':''}${n-p} عن الأسبوع الماضي)</span>`;
+async function loadRep(){const j=await (await fetch('/api/report',{headers:{'x-key':K}})).json(),r=j.report;if(!r){$('#repb').innerHTML='<p class="d">لا يوجد تقرير بعد. اضغط «إنشاء تقرير الآن».</p>';return}
+ $('#repb').innerHTML=`<div class="card"><h3 style="margin:0 0 8px">آخر ٧ أيام (منذ ${r.from})</h3><div>الأخبار المنشورة: <b>${r.posts}</b>${dl(r.posts,r.prevPosts)}</div><div>المقالات: <b>${r.arts}</b></div><div>مشتركو الإشعارات: <b>${r.subs}</b>${dl(r.subs,r.prevSubs)}</div><div>أخبار أرسلها القرّاء: <b>${r.reader}</b></div></div>
+ <div class="card"><h3 style="margin:0 0 8px">حسب القسم</h3>${r.byCat.map(c=>`<div>${esc(c[0])}: <b>${c[1]}</b></div>`).join('')||'<span class="d">لا بيانات</span>'}</div>
+ <div class="card"><h3 style="margin:0 0 8px">الأكثر قراءة</h3>${r.top.map(t=>`<div><a href="${esc(t.url)}" target="_blank">${esc(t.title)}</a> <span class="d">${t.views}</span></div>`).join('')||'<span class="d">لا بيانات مشاهدات من الموقع</span>'}</div>
+ <div class="card"><h3 style="margin:0 0 8px">الإعلانات هذا الأسبوع</h3>${r.ads.map(a=>`<div>${esc(a.title)}${a.slot==='sponsor'?' ('+esc(a.cat)+')':''}: ظهور ≈ <b>${a.i}</b> · نقرات <b>${a.c}</b>${a.end?' · ينتهي '+a.end:''}</div>`).join('')||'<span class="d">لا إعلانات</span>'}</div>
+ <div class="d">أُنشئ: ${new Date(r.t).toLocaleString('ar-SA')} · يصلك تلقائياً كل أحد ٧ صباحاً</div>`}
+$('#repgo').onclick=async()=>{$('#repm').textContent='جارٍ الإنشاء…';const r=await fetch('/api/report',{method:'POST',headers:{'x-key':K}});$('#repm').textContent=r.ok?'تم ✓':'تعذّر';loadRep()};
+if(location.hash==='#report'&&K)setTimeout(()=>document.querySelector('[data-tab=rep]').click(),600);
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});if(K)load();
 </script></body></html>
