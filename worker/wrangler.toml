@@ -1,0 +1,16 @@
+name = "aldeereh-push"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "PUSH"
+id = "edb76de1f2cb4411893c6e63b9dca289"
+
+[vars]
+VAPID_PUBLIC = "BP0STAER7-zoVP1KImuJ5ruLBqjWXOrIoDcjmHbb-Y01KvBdEQDJFX9pOr2IqYd1pHLWS1tZp3mgoa-c2RxOtzs"
+
+[observability]
+enabled = true
