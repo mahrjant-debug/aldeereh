@@ -102,11 +102,13 @@ async function detectSaver() {
 }
 
 /* ---------- Data loading ---------- */
+const POST_F = 'id,date,modified,link,title,excerpt,categories,comment_status,meta,acf,views,post_views,subtitle,_links,_embedded';
+const fetchPosts = async n => (await api('posts?per_page=' + n + '&_embed=author,wp:featuredmedia,wp:term&_fields=' + POST_F)).map(fromWP).filter(Boolean);
 async function loadPosts(silent) {
   if (!S.online) { if (!silent) toast('أنت غير متصل — عرض النسخة المحفوظة'); return false; }
   S.loading = true; updateStatus();
   try {
-    const list = (await api('posts?per_page=30&_embed=author,wp:featuredmedia,wp:term')).map(fromWP).filter(Boolean);
+    const first = !S.live; let list = await fetchPosts(first ? 12 : 30);
     if (!list.length) throw 0;
     const known = new Set(S.posts.map(p => p.id)); const wasLive = S.live;
     const fresh = wasLive ? list.filter(p => !known.has(p.id)) : [];
@@ -114,13 +116,14 @@ async function loadPosts(silent) {
     if (S.settings.offline) { store.set('ald_posts', list.slice(0, 20)); store.set('ald_cache_t', S.cacheT); }
     if (!silent) toast('تم تحديث الأخبار');
     if (fresh.length && AL.hooks.onNew) fresh.slice().reverse().forEach(p => AL.hooks.onNew(p));
+    if (first && list.length >= 12) { if (AL.live('/')) renderHome(); fetchPosts(30).then(l => { if (l.length > S.posts.length && S.posts[0] && l[0] && l[0].id === S.posts[0].id) { S.posts = l; if (S.settings.offline) store.set('ald_posts', l.slice(0, 20)); if (AL.live('/')) renderHome(); } }).catch(() => {}); }
   } catch (e) { if (!silent) toast('تعذّر الاتصال — عرض النسخة المحفوظة'); }
   S.loading = false; updateStatus(); AL.offbar(); return S.live;
 }
 AL.loadPosts = loadPosts;
 async function loadOpinions() {
   try {
-    const list = (await api('articles?per_page=12&_embed=author,wp:featuredmedia')).map(x => {
+    const list = (await api('articles?per_page=12&_embed=author,wp:featuredmedia&_fields=' + POST_F + ',author')).map(x => {
       const p = fromWP(x); if (!p) return null; const au = AUTHORS[x.author];
       const emb = (((x._embedded || {}).author || [])[0] || {}).name;
       return Object.assign(p, { author: (au && au.n) || emb || 'كاتب في أصداء الديرة', img: p.img || (au && au.img) || '', thumb: (au && au.img) || p.thumb || '', cat: 'مقالات', opinion: true, catKeys: [nk('مقالات')] });
@@ -162,14 +165,14 @@ AL.idsFor = async name => {
 };
 AL.loadByCat = async (name, n = 24) => {
   const ids = await AL.idsFor(name); if (!ids.length) return null;
-  return (await api('posts?categories=' + ids.join(',') + '&per_page=' + n + '&_embed=author,wp:featuredmedia,wp:term')).map(fromWP).filter(Boolean);
+  return (await api('posts?categories=' + ids.join(',') + '&per_page=' + n + '&_embed=author,wp:featuredmedia,wp:term&_fields=' + POST_F)).map(fromWP).filter(Boolean);
 };
 async function loadLocal() { try { const l = await AL.loadByCat(LOCAL_CAT, 8); if (l && l.length) { S.local = l; store.set('ald_local', l.slice(0, 8)); } } catch (e) {} }
 async function checkNew() {
   if (!S.online) return;
   try { const j = await api('posts?per_page=1&_fields=id,modified', 8000); const sig = j[0] && (j[0].id + '|' + (j[0].modified || '')); if (sig && sig !== S.sig) { await loadPosts(true); if (AL.live('/')) renderHome(); } } catch (e) {}
 }
-async function fullRefresh() { await Promise.all([loadPosts(true), loadOpinions(), loadVideos(), loadObits(), loadLocal()]); if (AL.hooks.onFull) AL.hooks.onFull(); if (AL.live('/')) renderHome(); }
+async function fullRefresh() { const pp = loadPosts(true).then(r => { if (AL.live('/')) renderHome(); if (AL.hooks.afterPosts) AL.hooks.afterPosts(); return r; }); await Promise.all([pp, loadOpinions(), loadVideos(), loadObits(), loadLocal()]); if (AL.hooks.onFull) AL.hooks.onFull(); if (AL.live('/')) renderHome(); }
 AL.fullRefresh = fullRefresh;
 
 /* ---------- Stored items cleanup (deleted on the site) ---------- */
@@ -348,7 +351,7 @@ async function pageSearch(q, el) {
   const draw = list => { el.innerHTML = `<h1 class="pt">بحث</h1>${form}${k ? `<h2 class="sh">نتائج «${esc(k)}»</h2>${list.length ? `<div class="list">${list.map(p => row(p)).join('')}</div>` : '<p class="empty">لا توجد نتائج</p>'}` : ''}`; };
   if (!k) { draw([]); return; }
   draw(local);
-  try { const r = (await api('posts?search=' + encodeURIComponent(k) + '&per_page=20&_embed=author,wp:featuredmedia,wp:term')).map(fromWP).filter(Boolean); AL.remember(r); if (new URLSearchParams(location.search).get('q') === k) draw(r.length ? r : local); } catch (e) {}
+  try { const r = (await api('posts?search=' + encodeURIComponent(k) + '&per_page=20&_embed=author,wp:featuredmedia,wp:term&_fields=' + POST_F)).map(fromWP).filter(Boolean); AL.remember(r); if (new URLSearchParams(location.search).get('q') === k) draw(r.length ? r : local); } catch (e) {}
 }
 
 /* ---------- Article ---------- */
