@@ -275,9 +275,10 @@ async function pageCat(name, el) {
   setMeta(name, 'أخبار قسم ' + name);
   const draw = list => {
     const jobs = nk(name) === nk('وظائف وتسجيلات');
-    el.innerHTML = `<h1 class="pt">${esc(name)}</h1><div class="meta" style="margin-bottom:12px"><button class="btn ghost" data-followcat="${esc(name)}">${S.settings.notifCats.includes(name) ? 'إلغاء متابعة القسم' : 'متابعة القسم'}</button></div>${list.length ? `<div class="grid${name === 'مقالات' ? ' opgrid' : ''}">${list.map(p => card(p, jobs && AL.jobChip ? AL.jobChip(p) : '')).join('')}</div>` : '<p class="empty">لا توجد أخبار في هذا القسم حالياً</p>'}${spons()}`;
+    el.innerHTML = `<h1 class="pt">${esc(name)}</h1><div class="meta" style="margin-bottom:12px"><button class="btn ghost" data-followcat="${esc(name)}">${S.settings.notifCats.includes(name) ? 'إلغاء متابعة القسم' : 'متابعة القسم'}</button></div>${spons()}${list.length ? `<div class="grid${name === 'مقالات' ? ' opgrid' : ''}">${list.map(p => card(p, jobs && AL.jobChip ? AL.jobChip(p) : '')).join('')}</div>` : '<p class="empty">لا توجد أخبار في هذا القسم حالياً</p>'}`;
   };
-  const spons = () => '<div class="spons">رعاية هذا القسم متاحة للمعلنين</div>';
+  let sp = null; const spons = () => sp ? `<a class="spb" href="/api/ad-go?id=${sp.id}" target="_blank" rel="noopener sponsored"><span class="sptag">برعاية${sp.sponsor ? ' ' + esc(sp.sponsor) : ''}</span><img src="${esc(sp.img)}" alt="${esc(sp.title)}"></a>` : '';
+  try { sp = ((await AL.loadAdData()) || []).find(a => a.slot === 'sponsor' && nk(a.cat) === nk(name)) || null; if (sp && Math.random() < 0.1) fetch('/api/ad-go', { method: 'POST', body: JSON.stringify({ id: sp.id }), keepalive: true }).catch(() => {}); } catch (e) {}
   if (name === 'مقالات') { draw(S.opinions); return; }
   const k = nk(name); const ids0 = S.catIds ? new Set(await AL.idsFor(name)) : null;
   draw(S.posts.filter(p => (p.catKeys || []).some(x => x.includes(k) || k.includes(x)) || (ids0 && (p.cids || []).some(i => ids0.has(i)))));

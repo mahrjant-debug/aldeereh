@@ -4,9 +4,16 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.7 system-ui,"IBM Plex Sans Arabic",Tahoma,sans-serif}.w{max-width:820px;margin:0 auto;padding:16px}h1{font-size:22px;margin:8px 0 14px}
 .card{background:var(--c);border:1px solid var(--l);border-radius:18px;padding:16px;margin:0 0 12px}.d{color:var(--d);font-size:14px}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 button,a.b{font:inherit;border:1px solid var(--l);background:var(--c);color:var(--t);border-radius:12px;padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block}button.p{background:var(--g);border-color:var(--g);color:#fff}button.x{color:#c0392b}
-input{font:inherit;width:100%;padding:12px;border-radius:12px;border:1px solid var(--l);background:var(--c);color:var(--t)}.imgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.imgs img{width:110px;height:110px;object-fit:cover;border-radius:12px}.tag{background:var(--g);color:#fff;border-radius:99px;padding:2px 10px;font-size:13px}pre{white-space:pre-wrap;font:inherit;margin:8px 0}</style></head>
+select,input{font:inherit;width:100%;margin:0 0 8px;color:var(--t);padding:12px;border-radius:12px;border:1px solid var(--l);background:var(--c)}[hidden]{display:none!important}.imgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.imgs img{width:110px;height:110px;object-fit:cover;border-radius:12px}.tag{background:var(--g);color:#fff;border-radius:99px;padding:2px 10px;font-size:13px}pre{white-space:pre-wrap;font:inherit;margin:8px 0}</style></head>
 <body><div class="w"><h1>أخبار القرّاء</h1><div id="login" class="card"><p>أدخل مفتاح الإدارة:</p><input id="k" type="password" autocomplete="off" placeholder="المفتاح"><div class="row"><button class="p" id="go">دخول</button></div><div class="d" id="err"></div></div>
-<div id="app" hidden><div class="row" style="margin:0 0 12px"><button id="rf">تحديث</button><button id="pn">تفعيل إشعارات الإدارة على هذا الجهاز</button><span class="d" id="cnt"></span></div><div id="list"></div></div></div>
+<div id="app" hidden><div class="row" style="margin:0 0 12px"><button class="p" data-tab="news">أخبار القرّاء</button><button data-tab="ads">الإعلانات والرعاة</button></div>
+<div id="adp" hidden><div class="card"><h3 style="margin:0 0 8px" id="aft">إعلان جديد</h3>
+<select id="a_slot"><option value="strip">شريط إعلاني عائم (يظهر في كل الصفحات)</option><option value="sponsor">راعي قسم (يظهر أعلى القسم)</option></select>
+<select id="a_cat" hidden><option>أخبار منيزلاوية</option><option>أفراح ومسرات</option><option>الأحداث والوفايات</option><option>تعليم</option><option>رياضة</option><option>أخبار الوطن</option><option>عين على الأحساء</option><option>وظائف وتسجيلات</option><option>مقالات</option></select>
+<input id="a_title" placeholder="اسم الإعلان (للتنظيم)"><input id="a_sponsor" placeholder="اسم الراعي (يظهر في «برعاية …»)" hidden><input id="a_link" type="url" placeholder="رابط المعلن https://…" dir="ltr">
+<div class="row"><label class="d">من <input id="a_start" type="date"></label><label class="d">إلى <input id="a_end" type="date"></label></div>
+<label class="d">صورة الإعلان <input id="a_img" type="file" accept="image/*"></label><div class="row"><button class="p" id="a_save">حفظ</button><button id="a_new">جديد</button><span class="d" id="a_msg"></span></div></div><div id="adl"></div></div>
+<div id="newsp"><div class="row" style="margin:0 0 12px"><button id="rf">تحديث</button><button id="pn">تفعيل إشعارات الإدارة على هذا الجهاز</button><span class="d" id="cnt"></span></div><div id="list"></div></div></div></div>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let K=''; try{K=sessionStorage.getItem('ak')||''}catch(e){}
@@ -24,5 +31,24 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
  else if(t.dataset.del){if(confirm('حذف هذا الخبر نهائياً؟')){await api('?id='+t.dataset.del,{method:'DELETE'});load()}}
  else if(t.id==='pn'){try{const k=await (await fetch('/api/push-key')).json();if(!k.key)throw 0;if(await Notification.requestPermission()!=='granted')throw 1;const reg=await navigator.serviceWorker.ready;const b64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-s.length%4)%4)),c=>c.charCodeAt(0));
   const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(k.key)});const r=await api('',{method:'POST',body:JSON.stringify({sub:sub.toJSON()})});t.textContent=r.ok?'تم التفعيل ✓':'تعذّر التفعيل'}catch(x){t.textContent='تعذّر التفعيل'}}});
+
+/* ===== الإعلانات والرعاة ===== */
+let EDIT=null;
+const shrinkImg=f=>new Promise(res=>{const u=URL.createObjectURL(f),i=new Image();i.onload=()=>{const k=Math.min(1,1200/i.width),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);const x=c.getContext('2d');x.drawImage(i,0,0,c.width,c.height);let d=c.toDataURL('image/webp',.85);if(!d.startsWith('data:image/webp'))d=c.toDataURL('image/png');URL.revokeObjectURL(u);res(d)};i.onerror=()=>res(null);i.src=u});
+const adApi=(o={},q='')=>fetch('/api/adm'+q,Object.assign({},o,{headers:{'x-key':K,'content-type':'application/json'}}));
+async function loadAds(){const j=await (await adApi()).json();$('#adl').innerHTML=(j.ads||[]).map(a=>`<div class="card"><div><span class="tag">${a.slot==='sponsor'?'راعي: '+esc(a.cat):'شريط'}</span> <span class="tag" style="background:${a.live?'#4E9A38':'#888'}">${a.live?'فعّال':'متوقف'}</span> <b>${esc(a.title)}</b></div>
+<img src="${esc(a.img)}" style="max-width:100%;max-height:110px;margin:8px 0;border-radius:10px;display:block"><div class="d">${a.sponsor?'الراعي: '+esc(a.sponsor)+' · ':''}${a.start||'—'} ← ${a.end||'—'}<br>الظهور ≈ ${a.i} · النقرات ${a.c} · النسبة ${a.i?(a.c/a.i*100).toFixed(1):0}٪</div>
+<div class="row"><button data-aedit="${a.id}">تعديل</button><button data-atog="${a.id}">${a.on===false?'تشغيل':'إيقاف'}</button><button class="x" data-adel="${a.id}">حذف</button></div></div>`).join('')||'<p class="d">لا توجد إعلانات.</p>';window.__ads=Object.fromEntries((j.ads||[]).map(a=>[a.id,a]))}
+const fsync=()=>{const sp=$('#a_slot').value==='sponsor';$('#a_cat').hidden=!sp;$('#a_sponsor').hidden=!sp};$('#a_slot').onchange=fsync;
+function fclear(){EDIT=null;$('#aft').textContent='إعلان جديد';['a_title','a_sponsor','a_link','a_start','a_end','a_img'].forEach(i=>$('#'+i).value='');$('#a_slot').value='strip';fsync()}$('#a_new').onclick=fclear;
+$('#a_save').onclick=async()=>{const m=$('#a_msg');m.textContent='جارٍ الحفظ…';const f=$('#a_img').files[0],body={id:EDIT,title:$('#a_title').value,link:$('#a_link').value,slot:$('#a_slot').value,cat:$('#a_cat').value,sponsor:$('#a_sponsor').value,start:$('#a_start').value,end:$('#a_end').value,on:EDIT?window.__ads[EDIT].on!==false:true};
+ if(f){body.img=await shrinkImg(f);if(!body.img){m.textContent='تعذّر قراءة الصورة';return}}
+ const r=await adApi({method:'POST',body:JSON.stringify(body)}),j=await r.json();m.textContent=r.ok?'تم الحفظ ✓':(j.error||'تعذّر الحفظ');if(r.ok){fclear();loadAds()}};
+document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;const D=t.dataset;
+ if(D.tab){$('#adp').hidden=D.tab!=='ads';$('#newsp').hidden=D.tab==='ads';document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('p',b===t));if(D.tab==='ads')loadAds()}
+ else if(D.aedit){const a=window.__ads[D.aedit];EDIT=a.id;$('#aft').textContent='تعديل: '+a.title;$('#a_slot').value=a.slot;fsync();$('#a_cat').value=a.cat||$('#a_cat').value;$('#a_title').value=a.title;$('#a_sponsor').value=a.sponsor||'';$('#a_link').value=a.link;$('#a_start').value=a.start||'';$('#a_end').value=a.end||'';scrollTo(0,0)}
+ else if(D.atog){const a=window.__ads[D.atog];await adApi({method:'POST',body:JSON.stringify({id:a.id,title:a.title,link:a.link,slot:a.slot,cat:a.cat,sponsor:a.sponsor,start:a.start,end:a.end,on:a.on===false})});loadAds()}
+ else if(D.adel){if(confirm('حذف الإعلان نهائياً؟')){await adApi({method:'DELETE'},'?id='+D.adel);loadAds()}}});
+
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});if(K)load();
 </script></body></html>

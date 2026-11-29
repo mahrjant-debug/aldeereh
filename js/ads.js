@@ -4,13 +4,22 @@
 const { S, $, $$, esc, store, toast } = AL;
 let ADLIST = ADS.slice(); const ratios = {};
 const stats = () => store.get('ald_adstats', {});
-function track(ad, kind) { const s = stats(); const k = ad.img; s[k] = s[k] || { t: ad.title || 'إعلان', i: 0, c: 0 }; s[k][kind]++; store.set('ald_adstats', s); }
+function track(ad, kind) {
+  if (ad.id && kind === 'i' && Math.random() < 0.1) { try { fetch('/api/ad-go', { method: 'POST', body: JSON.stringify({ id: ad.id }), keepalive: true }); } catch (e) {} } const s = stats(); const k = ad.img; s[k] = s[k] || { t: ad.title || 'إعلان', i: 0, c: 0 }; s[k][kind]++; store.set('ald_adstats', s); }
 AL.adStats = stats; AL.resetAdStats = () => store.set('ald_adstats', {});
 function preload(list) {
   return Promise.all(list.map(ad => new Promise(res => { if (ratios[ad.img]) return res(ad); const i = new Image(); i.onload = () => { if (i.naturalWidth) { ratios[ad.img] = i.naturalWidth / i.naturalHeight; res(ad); } else res(null); }; i.onerror = () => res(null); i.src = ad.img; setTimeout(() => res(null), 8000); }))).then(r => r.filter(Boolean));
 }
+/* إعلانات الإدارة (من /admin): لها الأولوية، وإن لم توجد نرجع لإعلانات الموقع الأصلي */
+AL.adData = null;
+AL.loadAdData = () => AL.adData || (AL.adData = fetch('/api/ads').then(r => r.ok ? r.json() : { ads: [] }).then(j => j.ads || []).catch(() => []));
+const goUrl = a => a.id ? '/api/ad-go?id=' + a.id : a.link;
 async function fetchAds() {
   if (!S.online) return;
+  try {
+    AL.adData = null; const own = (await AL.loadAdData()).filter(a => a.slot === 'strip');
+    if (own.length) { ADLIST = own.map(a => ({ id: a.id, img: a.img, link: a.link, title: a.title })); await build(); return; }
+  } catch (e) {}
   try {
     const c = new AbortController(); const t = setTimeout(() => c.abort(), 10000);
     const r = await fetch(SITE + '/', { signal: c.signal }); clearTimeout(t); if (!r.ok) return;
@@ -31,7 +40,7 @@ async function build() {
   if (!ADLIST.length || S.settings.dataSaver) { box.hidden = true; return; }
   const ok = await preload(ADLIST); if (!ok.length) { box.hidden = true; return; } ADLIST = ok;
   box.hidden = false; idx = 0;
-  box.innerHTML = `<div class="ad-win"><div class="ad-track" id="adt">${ADLIST.map((a, i) => `<a class="ad-s" href="${esc(a.link)}" target="_blank" rel="noopener sponsored" data-ad="${i}"><img src="${esc(a.img)}" alt="${esc(a.title)}"></a>`).join('')}</div><span class="ad-tag">إعلان</span></div><div class="dots" id="add">${ADLIST.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>`;
+  box.innerHTML = `<div class="ad-win"><div class="ad-track" id="adt">${ADLIST.map((a, i) => `<a class="ad-s" href="${esc(goUrl(a))}" target="_blank" rel="noopener sponsored" data-ad="${i}"><img src="${esc(a.img)}" alt="${esc(a.title)}"></a>`).join('')}</div><span class="ad-tag">إعلان</span></div><div class="dots" id="add">${ADLIST.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>`;
   fit(); track(ADLIST[0], 'i');
   clearInterval(timer);
   timer = setInterval(() => { if (!AL.motionOK() || ADLIST.length < 2 || box.hidden) return; show((idx + 1) % ADLIST.length); }, 4000);
