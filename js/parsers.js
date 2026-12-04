@@ -1,10 +1,41 @@
 /* WordPress parsers (from the original prototype) */
+/* ---- نص الخبر الغني: الروابط تعمل، ويُستخرج يوتيوب و X ليُعرضا داخل الخبر ---- */
+const _eh=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const _okUrl=u=>{try{const x=new URL(u,'https://www.aldeereh.com');return /^https?:$/.test(x.protocol)?x.href:'';}catch(e){return '';}};
+const _linkText=(t)=>{ // يحوّل الروابط المكتوبة كنص إلى روابط فعّالة
+  let out='',last=0; const re=/https?:\/\/[^\s<>"'،؛]+/g; let m;
+  while((m=re.exec(t))){ let u=m[0],tail=''; const mm=u.match(/[.,;:!?)\]»،؛]+$/); if(mm){tail=mm[0];u=u.slice(0,-tail.length);} const h=_okUrl(u.replace(/&amp;/g,'&'));
+    out+=_eh(t.slice(last,m.index)); out+=h?`<a class="xl" dir="ltr" href="${_eh(h)}" target="_blank" rel="noopener noreferrer">${_eh(u)}</a>`+_eh(tail):_eh(m[0]); last=m.index+m[0].length; }
+  return out+_eh(t.slice(last));
+};
+const _rich=n=>{ let o='';
+  n.childNodes.forEach(c=>{
+    if(c.nodeType===3){o+=_linkText(c.nodeValue.replace(/\s+/g,' '));return;}
+    if(c.nodeType!==1)return; const tg=c.tagName.toLowerCase();
+    if(tg==='br'){o+='<br>';return;}
+    if(tg==='a'){const h=_okUrl(c.getAttribute('href')||''); const inner=c.textContent.trim()?_rich(c):_eh(h); o+=h?`<a class="xl" href="${_eh(h)}" target="_blank" rel="noopener noreferrer">${/^https?:/i.test(c.textContent.trim())?_eh(c.textContent.trim()):inner}</a>`:inner;return;}
+    if(/^(strong|b|em|i|u)$/.test(tg)){o+=`<${tg}>${_rich(c)}</${tg}>`;return;}
+    if(tg==='script'||tg==='style'||tg==='iframe')return; o+=_rich(c);
+  }); return o;
+};
+const _embeds=doc=>{ // روابط يوتيوب و X داخل المحتوى (روابط أو نص أو iframe)
+  const urls=[...doc.querySelectorAll('a[href],iframe[src]')].map(e=>e.getAttribute('href')||e.getAttribute('src')); (doc.body.textContent.match(/https?:\/\/[^\s<>"'،؛]+/g)||[]).forEach(u=>urls.push(u));
+  const seen=new Set(),list=[];
+  urls.forEach(u=>{ let x; try{x=new URL(u,'https://www.aldeereh.com');}catch(e){return;} const h=x.hostname.replace(/^(www|m|mobile)\./,''); let id='';
+    if(h==='youtu.be')id=x.pathname.slice(1).split('/')[0]; else if(/^(youtube\.com|youtube-nocookie\.com)$/.test(h)){id=x.searchParams.get('v')||((x.pathname.match(/^\/(?:live|shorts|embed|v)\/([\w-]{11})/)||[])[1])||'';}
+    if(/^[\w-]{11}$/.test(id)){if(!seen.has('y'+id)){seen.add('y'+id);list.push({t:'yt',id});} return;}
+    if(/^(x\.com|twitter\.com)$/.test(h)){const m=x.pathname.match(/\/status(?:es)?\/(\d+)/); if(m&&!seen.has('x'+m[1])){seen.add('x'+m[1]);list.push({t:'x',id:m[1],url:'https://x.com'+x.pathname.replace(/\/photo\/\d+$/,'')});}}
+  });
+  return list.slice(0,4);
+};
 function fromWP(p){
     const dec=s=>{const t=document.createElement('textarea');t.innerHTML=s||'';return t.value;};
     const emb=p._embedded||{}; const m=(emb['wp:featuredmedia']||[])[0]||{}; const sz=(m.media_details||{}).sizes||{};
     const doc=new DOMParser().parseFromString((p.content||{}).rendered||'','text/html');
-    let paras=[...doc.querySelectorAll('p')].map(x=>x.textContent.replace(/\s+/g,' ').trim()).filter(t=>t.length>1);
-    if(!paras.length)paras=doc.body.textContent.split(/\n+/).map(t=>t.trim()).filter(Boolean);
+    const pEls=[...doc.querySelectorAll('p')].filter(x=>x.textContent.replace(/\s+/g,' ').trim().length>1);
+    let paras=pEls.map(x=>x.textContent.replace(/\s+/g,' ').trim()), parasH=pEls.map(_rich);
+    if(!paras.length){paras=doc.body.textContent.split(/\n+/).map(t=>t.trim()).filter(Boolean); parasH=paras.map(_linkText);}
+    const embeds=_embeds(doc);
     const featured=m.source_url||''; const base=u=>(u||'').replace(/-\d+x\d+(?=\.\w+$)/,'').replace(/-scaled(?=\.\w+$)/,'');
     const seenG=new Set([base(featured)]); const gallery=[];
     doc.querySelectorAll('img').forEach(im=>{
@@ -25,7 +56,7 @@ function fromWP(p){
     const title=rawT.replace(/^\s*[\[(«]?\s*عاجل\s*[\])»]?\s*[:：|\-–—.]*\s*/,'').trim()||rawT;
     const ex=new DOMParser().parseFromString((p.excerpt||{}).rendered||'','text/html').body.textContent.trim();
     const sub=dec(p.subtitle||(p.acf&&(p.acf.subtitle||p.acf.sub_title))||(p.meta&&(p.meta.subtitle||p.meta.sub_title))||'').replace(/<[^>]+>/g,'').trim();
-    return norm({id:p.id,modified:p.modified,title,subtitle:sub||(FALLBACK.find(f=>f.id===p.id)||{}).subtitle||'',excerpt:ex,paras,gallery,full:!!((p.content||{}).rendered),commentsClosed:p.comment_status==='closed',date:p.date,link:p.link,
+    return norm({id:p.id,modified:p.modified,title,subtitle:sub||(FALLBACK.find(f=>f.id===p.id)||{}).subtitle||'',excerpt:ex,paras,parasH,embeds,gallery,full:!!((p.content||{}).rendered),commentsClosed:p.comment_status==='closed',date:p.date,link:p.link,
       img:(sz.large||sz.medium_large||{}).source_url||m.source_url||'',thumb:(sz.medium||sz.thumbnail||{}).source_url||m.source_url||'',
       cat:match?match.n:(cats[0]||'أخبار'),catKeys:keys,cids:(p.categories||[]),author:((emb.author||[])[0]||{}).name||((p.yoast_head_json||{}).author)||'أصداء الديرة',views:+(p.views||p.post_views||(p.meta&&(p.meta.views||p.meta.post_views_count))||((FALLBACK.find(f=>f.id===p.id)||{}).views)||0),breaking:isBrk});
   }

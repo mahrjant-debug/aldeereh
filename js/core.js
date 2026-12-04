@@ -364,6 +364,22 @@ function neighbors(p) {
   return i < 0 ? {} : { prev: L[i - 1], next: L[i + 1] };
 }
 function navCard(p, label) { return p ? `<a class="navc" href="${link(p)}" data-link><span class="dim sm">${label}</span><b>${esc(p.title)}</b></a>` : '<span></span>'; }
+const XLOGO = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M18.9 2H22l-7.2 8.2L23 22h-6.6l-5.2-6.8L5.2 22H2l7.7-8.8L1.5 2h6.8l4.7 6.2L18.9 2Zm-1.2 18h1.8L7.4 3.9H5.5L17.7 20Z"/></svg>';
+const embedsHTML = p => (p.embeds || []).map(e => e.t === 'yt'
+  ? `<div class="emb" data-ytid="${e.id}"><div class="emb-h"><span class="material-symbols-rounded">smart_display</span>فيديو يوتيوب<a href="https://www.youtube.com/watch?v=${e.id}" target="_blank" rel="noopener noreferrer">فتح في يوتيوب</a></div><div class="vplayer" data-yt="${e.id}" role="button" tabindex="0" aria-label="تشغيل الفيديو"><img src="https://i.ytimg.com/vi/${e.id}/hqdefault.jpg" alt="" loading="lazy"><span class="vp-play"><span class="material-symbols-rounded">play_arrow</span></span></div></div>`
+  : `<div class="emb xemb" data-x="${e.id}"><div class="emb-h">${XLOGO}منشور على X<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">فتح في X</a></div><div class="xbody"><button class="btn ghost" data-xload>عرض المنشور هنا</button></div></div>`).join('');
+function loadX(box) {
+  if (!box || box.dataset.done) return; box.dataset.done = '1';
+  const b = $('.xbody', box), id = box.dataset.x, dark = document.documentElement.dataset.theme === 'dark';
+  b.innerHTML = `<blockquote class="twitter-tweet" data-dnt="true" data-lang="ar" data-theme="${dark ? 'dark' : 'light'}"><a href="https://twitter.com/i/status/${id}"></a></blockquote>`;
+  const go = () => { try { window.twttr.widgets.load(b); } catch (e) {} };
+  if (window.twttr && window.twttr.widgets) go(); else if (!document.getElementById('xjs')) { const s = document.createElement('script'); s.id = 'xjs'; s.async = true; s.src = 'https://platform.twitter.com/widgets.js'; s.onload = go; s.onerror = () => { b.innerHTML = '<button class="btn ghost" data-xload>تعذّر التحميل — أعد المحاولة</button>'; delete box.dataset.done; const j = document.getElementById('xjs'); if (j) j.remove(); }; document.head.appendChild(s); } else setTimeout(go, 800);
+}
+function watchEmbeds() { // يحمّل منشورات X عند الاقتراب منها
+  const xs = $$('.xemb'); if (!xs.length || S.settings.dataSaver || S.saver || !('IntersectionObserver' in window)) return;
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); loadX(e.target); } }), { rootMargin: '300px' }); xs.forEach(x => io.observe(x));
+}
+document.addEventListener('click', e => { const t = e.target.closest('[data-xload]'); if (t) { const box = t.closest('.xemb'); if (box) { delete box.dataset.done; loadX(box); } } });
 function articleHTML(p, full) {
   const paras = (p.paras && p.paras.length ? p.paras : (p.excerpt ? [p.excerpt] : []));
   const nb = neighbors(p), my = (S.reactions || {})[p.id];
@@ -383,7 +399,8 @@ function articleHTML(p, full) {
   <button class="btn big card-btn" data-card="${p.id}"><span class="material-symbols-rounded">ios_share</span>شارك كبطاقة صورة</button>
   <div class="art-tools"><button class="btn ghost" data-tts><span class="material-symbols-rounded">play_arrow</span><span>استمع إلى الخبر</span></button>
   <a class="btn ghost" href="https://wa.me/?text=${encodeURIComponent(p.title + ' ' + (p.link || location.href))}" target="_blank" rel="noopener">واتساب</a></div>
-  <div class="body">${paras.length ? paras.map(t => `<p>${esc(t)}</p>`).join('') : '<p class="empty">جارٍ تحميل النص…</p>'}${full ? '' : '<div class="skel"></div>'}</div>
+  <div class="body">${paras.length ? paras.map((t, i) => `<p>${p.parasH && p.parasH.length === paras.length ? p.parasH[i] : esc(t)}</p>`).join('') : '<p class="empty">جارٍ تحميل النص…</p>'}${full ? '' : '<div class="skel"></div>'}</div>
+  ${embedsHTML(p)}
   ${p.gallery && p.gallery.length && !NOIMG() ? `<h2 class="sh">صور الخبر</h2><div class="gal">${p.gallery.map((g, i) => `<button data-gal="${i}"><img src="${esc(g.th)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
   <div class="react">${REACTS.map(([k, ic, l]) => `<button class="${my === k ? 'on' : ''}" data-react="${k}"><span class="material-symbols-rounded">${ic}</span>${l}</button>`).join('')}</div>
   <div class="art-tools">${isOp ? `<button class="btn ghost" data-followauthor="${esc(p.author)}">${fa ? 'إلغاء متابعة الكاتب' : 'متابعة الكاتب'}</button>` : `<button class="btn ghost" data-followcat="${esc(p.cat)}">${S.settings.notifCats.includes(p.cat) ? 'إلغاء متابعة القسم' : 'متابعة القسم'}</button>`}
@@ -402,6 +419,7 @@ AL.loadVideo = async p => {
   const poster = `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`, fb = esc(img(p, true) || '');
   slot.innerHTML = `<div class="vplayer" data-yt="${yt}" role="button" tabindex="0" aria-label="تشغيل الفيديو"><img src="${poster}" alt="" ${fb ? `onerror="this.onerror=null;this.src='${fb}'"` : ''}><span class="vp-tag"><span class="material-symbols-rounded">videocam</span>فيديو</span><span class="vp-play"><span class="material-symbols-rounded">play_arrow</span></span></div>`;
   const ai = $('.art-img'); if (ai) ai.remove();
+  const dup = $('.emb[data-ytid="' + yt + '"]'); if (dup) dup.remove();
 };
 document.addEventListener('click', e => {
   const v = e.target.closest('.vplayer[data-yt]'); if (!v) return;
@@ -433,6 +451,7 @@ async function pageArticle(kind, id, el) {
   if (!AL.live(link(p))) return;
   AL.logRead && AL.logRead(p);
   if (kind === 'news') countView(p.id);
+  watchEmbeds();
   if (AL.articleAd) AL.articleAd(p);
   if (kind === 'news') AL.loadVideo(p);
   loadComments(p);
