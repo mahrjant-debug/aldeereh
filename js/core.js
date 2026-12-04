@@ -102,7 +102,7 @@ async function detectSaver() {
 }
 
 /* ---------- Data loading ---------- */
-const POST_F = 'id,date,modified,link,title,excerpt,categories,comment_status,meta,acf,views,post_views,subtitle,yoast_head_json.author,_links,_embedded';
+const POST_F = AL.POST_F = 'id,date,modified,link,title,excerpt,categories,comment_status,meta,acf,views,post_views,subtitle,yoast_head_json.author,_links,_embedded';
 const fetchPosts = async n => (await api('posts?per_page=' + n + '&_embed=author,wp:featuredmedia,wp:term&_fields=' + POST_F)).map(fromWP).filter(Boolean);
 async function loadPosts(silent) {
   if (!S.online) { if (!silent) toast('أنت غير متصل — عرض النسخة المحفوظة'); return false; }
@@ -121,13 +121,14 @@ async function loadPosts(silent) {
   S.loading = false; updateStatus(); AL.offbar(); return S.live;
 }
 AL.loadPosts = loadPosts;
+AL.mapOpinion = x => {
+  const p = fromWP(x); if (!p) return null; const au = AUTHORS[x.author];
+  const emb = (((x._embedded || {}).author || [])[0] || {}).name, yo = ((x.yoast_head_json || {}).author) || '';
+  return Object.assign(p, { author: (au && au.n) || emb || (yo && yo !== 'أصداء الديرة' ? yo : '') || 'كاتب في أصداء الديرة', img: p.img || (au && au.img) || '', thumb: (au && au.img) || p.thumb || '', cat: 'مقالات', opinion: true, catKeys: [nk('مقالات')] });
+};
 async function loadOpinions() {
   try {
-    const list = (await api('articles?per_page=12&_embed=author,wp:featuredmedia&_fields=' + POST_F + ',author')).map(x => {
-      const p = fromWP(x); if (!p) return null; const au = AUTHORS[x.author];
-      const emb = (((x._embedded || {}).author || [])[0] || {}).name;
-      return Object.assign(p, { author: (au && au.n) || emb || 'كاتب في أصداء الديرة', img: p.img || (au && au.img) || '', thumb: (au && au.img) || p.thumb || '', cat: 'مقالات', opinion: true, catKeys: [nk('مقالات')] });
-    }).filter(Boolean);
+    const list = (await api('articles?per_page=12&_embed=author,wp:featuredmedia&_fields=' + POST_F + ',author')).map(AL.mapOpinion).filter(Boolean);
     if (list.length) {
       const old = new Set(S.opinions.map(o => o.id));
       if (S.opsLoaded && AL.hooks.onNewOpinion) list.filter(o => !old.has(o.id)).forEach(o => AL.hooks.onNewOpinion(o));
@@ -292,11 +293,11 @@ async function pageCat(name, el) {
     const body = list.length ? `<div class="grid${name === 'مقالات' ? ' opgrid' : ''}">${list.map(p => card(p, jobs && AL.jobChip ? AL.jobChip(p) : '')).join('')}</div>`
       : state === 'load' ? '<div class="skel"></div><div class="skel"></div><div class="skel"></div>'
       : state === 'fail' ? '<p class="empty">تعذّر تحميل أخبار القسم. <button class="btn ghost" data-catretry>إعادة المحاولة</button></p>' : '<p class="empty">لا توجد أخبار في هذا القسم حالياً</p>';
-    el.innerHTML = `<h1 class="pt">${esc(name)}</h1><div class="meta" style="margin-bottom:12px"><button class="btn ghost" data-followcat="${esc(name)}">${S.settings.notifCats.includes(name) ? 'إلغاء متابعة القسم' : 'متابعة القسم'}</button></div>${spons()}${body}${list.length && state === 'fail' ? '<p class="dim sm">تعذّر تحديث القسم — <button class="btn ghost" data-catretry>إعادة المحاولة</button></p>' : ''}`;
+    el.innerHTML = `<h1 class="pt">${esc(name)}</h1><div class="meta" style="margin-bottom:12px"><button class="btn ghost" data-followcat="${esc(name)}">${S.settings.notifCats.includes(name) ? 'إلغاء متابعة القسم' : 'متابعة القسم'}</button></div>${spons()}${name === 'مقالات' && AL.auHTML ? AL.auHTML() : ''}${body}${list.length && state === 'fail' ? '<p class="dim sm">تعذّر تحديث القسم — <button class="btn ghost" data-catretry>إعادة المحاولة</button></p>' : ''}`;
   };
   const live = () => AL.live('/c/' + name) || AL.live('/c/' + encodeURIComponent(name));
   AL.loadAdData().then(ads => { sp = (ads || []).find(a => a.slot === 'sponsor' && nk(a.cat) === nk(name)) || null; if (sp) { if (Math.random() < 0.1) fetch('/api/ad-go', { method: 'POST', body: JSON.stringify({ id: sp.id }), keepalive: true }).catch(() => {}); if (live()) draw(cur); } }).catch(() => {});
-  if (name === 'مقالات') { state = 'done'; draw(S.opinions); return; }
+  if (name === 'مقالات') { state = 'done'; draw(S.opinions); if (AL.auLoad) AL.auLoad().then(() => { if (live()) draw(S.opinions); }); return; }
   const k = nk(name), saved = catCache(name), ids0 = S.catIds ? new Set(await AL.idsFor(name).catch(() => [])) : null;
   const local = S.posts.filter(p => (p.catKeys || []).some(x => x.includes(k) || k.includes(x)) || (ids0 && (p.cids || []).some(i => ids0.has(i))));
   draw(saved && saved.length ? saved : local);
