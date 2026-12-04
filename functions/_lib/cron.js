@@ -11,7 +11,7 @@ function item(p, kind) {
   const emb = p._embedded || {}, terms = (emb['wp:term'] || [])[0] || [], tags = (emb['wp:term'] || [])[1] || [], m = (emb['wp:featuredmedia'] || [])[0] || {}, sz = (m.media_details || {}).sizes || {};
   const raw = dec((p.title || {}).rendered), cats = terms.map(t => dec(t.name));
   const brk = BRK.test(raw) || tags.some(t => dec(t.name) === 'عاجل') || cats.some(c => /^(عاجل|الأخبار العاجلة)$/.test(c)) || (p.categories || []).includes(8953);
-  const author = ((emb.author || [])[0] || {}).name || '';
+  const author = ((emb.author || [])[0] || {}).name || (p.yoast_head_json || {}).author || '';
   return { id: p.id, kind, title: raw.replace(/^\s*[\[(«]?\s*عاجل\s*[\])»]?\s*[:：|\-–—.]*\s*/, '').trim() || raw, cat: kind === 'op' ? 'مقال · ' + author : (cats[0] || ''), keys: cats.map(nk), author, brk, obit: /ذمة الله|رحمة الله|الرفيق الأعلى/.test(raw), img: (sz.medium_large || sz.large || sz.medium || {}).source_url || m.source_url || '', url: (kind === 'op' ? '/opinion/' : '/news/') + p.id };
 }
 function wants(pr, it, nowMin) {

@@ -15,7 +15,7 @@ export async function page({ request, env, params }, kind) {
   } catch (e) { return shell(); }
   const res = await shell(); if (!res.ok || !p || !p.title) return res;
   const emb = p._embedded || {}, m = (emb['wp:featuredmedia'] || [])[0] || {}, sz = (m.media_details || {}).sizes || {};
-  const title = dec(p.title.rendered), author = ((emb.author || [])[0] || {}).name || 'أصداء الديرة';
+  const title = dec(p.title.rendered), author = ((emb.author || [])[0] || {}).name || (p.yoast_head_json || {}).author || 'أصداء الديرة';
   const desc = (dec((p.excerpt || {}).rendered) || dec((p.content || {}).rendered)).slice(0, 200) || 'أخبار المنيزلة والأحساء أولاً بأول';
   const img = (sz.large || sz.medium_large || {}).source_url || m.source_url || url.origin + '/assets/app-icon-512.png';
   const canon = url.origin + (kind === 'op' ? '/opinion/' : '/news/') + id;

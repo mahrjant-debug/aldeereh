@@ -102,7 +102,7 @@ async function detectSaver() {
 }
 
 /* ---------- Data loading ---------- */
-const POST_F = 'id,date,modified,link,title,excerpt,categories,comment_status,meta,acf,views,post_views,subtitle,_links,_embedded';
+const POST_F = 'id,date,modified,link,title,excerpt,categories,comment_status,meta,acf,views,post_views,subtitle,yoast_head_json.author,_links,_embedded';
 const fetchPosts = async n => (await api('posts?per_page=' + n + '&_embed=author,wp:featuredmedia,wp:term&_fields=' + POST_F)).map(fromWP).filter(Boolean);
 async function loadPosts(silent) {
   if (!S.online) { if (!silent) toast('أنت غير متصل — عرض النسخة المحفوظة'); return false; }

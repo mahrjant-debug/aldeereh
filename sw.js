@@ -1,5 +1,5 @@
 /* Service Worker: يخزّن واجهة الموقع ليعمل دون اتصال. البيانات تُخزَّن من التطبيق نفسه. */
-const V = 'ald-v11', SHELL = ['/', '/index.html', '/css/site.css', '/js/data.js', '/js/parsers.js', '/js/core.js', '/js/notify.js', '/js/card.js', '/js/ads.js', '/js/services.js', '/js/settings.js', '/js/push.js', '/js/boot.js', '/assets/logo.png', '/assets/app-icon-192.png', '/manifest.webmanifest'];
+const V = 'ald-v12', SHELL = ['/', '/index.html', '/css/site.css', '/js/data.js', '/js/parsers.js', '/js/core.js', '/js/notify.js', '/js/card.js', '/js/ads.js', '/js/services.js', '/js/settings.js', '/js/push.js', '/js/boot.js', '/assets/logo.png', '/assets/app-icon-192.png', '/manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
