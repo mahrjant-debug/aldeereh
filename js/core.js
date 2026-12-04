@@ -153,7 +153,14 @@ async function loadObits() {
   catch (e) { S.obits = S.obits || []; S.obitErr = true; }
   if (AL.hooks.onObits) AL.hooks.onObits();
 }
-async function catIds() { if (!S.catIds) { try { S.catIds = await api('categories?per_page=100&_fields=id,name,count,parent'); } catch (e) { S.catIds = []; } } return S.catIds; }
+async function catIds() {
+  if (S.catIds && S.catIds.length) return S.catIds;
+  const saved = store.get('ald_catl', null);
+  const fetchIt = async () => { for (let i = 0; i < 3; i++) { try { const l = await api('categories?per_page=100&_fields=id,name,count,parent'); if (l && l.length) { store.set('ald_catl', { t: Date.now(), l }); return l; } } catch (e) {} await new Promise(r => setTimeout(r, 500 * (i + 1))); } return null; };
+  if (saved && saved.l && saved.l.length) { S.catIds = saved.l; if (Date.now() - saved.t > 36e5 && !S.catRev) { S.catRev = 1; fetchIt().then(l => { if (l) S.catIds = l; }); } return S.catIds; }
+  const l = await fetchIt(); if (!l) throw new Error('categories'); S.catIds = l; return l;
+}
+AL.prefetchCats = () => catIds().catch(() => {});
 /* أرقام الأقسام لاسم قسم: القسم نفسه + كل فروعه (الموقع لا يعيد أخبار الفروع تلقائياً) + الأقسام المحلية الإضافية */
 AL.idsFor = async name => {
   const all = await catIds(), k = nk(name);
@@ -163,9 +170,12 @@ AL.idsFor = async name => {
   while (grew) { grew = false; all.forEach(c => { if (c.parent && set.has(c.parent) && !set.has(c.id)) { set.add(c.id); grew = true; } }); }
   return [...set];
 };
+const catCache = name => { const m = store.get('ald_cc', {}); return m[name] && m[name].l || null; };
+const catSave = (name, l) => { try { const m = store.get('ald_cc', {}); m[name] = { t: Date.now(), l: l.slice(0, 24) }; const ks = Object.keys(m); if (ks.length > 10) ks.sort((a, b) => m[a].t - m[b].t).slice(0, ks.length - 10).forEach(k => delete m[k]); store.set('ald_cc', m); } catch (e) {} };
 AL.loadByCat = async (name, n = 24) => {
   const ids = await AL.idsFor(name); if (!ids.length) return null;
-  return (await api('posts?categories=' + ids.join(',') + '&per_page=' + n + '&_embed=author,wp:featuredmedia,wp:term&_fields=' + POST_F)).map(fromWP).filter(Boolean);
+  const l = (await api('posts?categories=' + ids.join(',') + '&per_page=' + n + '&_embed=author,wp:featuredmedia,wp:term&_fields=' + POST_F)).map(fromWP).filter(Boolean);
+  if (n >= 24) catSave(name, l); return l;
 };
 async function loadLocal() { try { const l = await AL.loadByCat(LOCAL_CAT, 8); if (l && l.length) { S.local = l; store.set('ald_local', l.slice(0, 8)); } } catch (e) {} }
 async function checkNew() {
@@ -275,17 +285,28 @@ function pageExplore(el) {
 }
 async function pageCat(name, el) {
   setMeta(name, 'أخبار قسم ' + name);
+  let sp = null, state = 'load', cur = [];
+  const spons = () => sp ? `<a class="spb" href="/api/ad-go?id=${sp.id}" target="_blank" rel="noopener sponsored"><span class="sptag">برعاية${sp.sponsor ? ' ' + esc(sp.sponsor) : ''}</span><img src="${esc(sp.img)}" alt="${esc(sp.title)}"></a>` : '';
   const draw = list => {
-    const jobs = nk(name) === nk('وظائف وتسجيلات');
-    el.innerHTML = `<h1 class="pt">${esc(name)}</h1><div class="meta" style="margin-bottom:12px"><button class="btn ghost" data-followcat="${esc(name)}">${S.settings.notifCats.includes(name) ? 'إلغاء متابعة القسم' : 'متابعة القسم'}</button></div>${spons()}${list.length ? `<div class="grid${name === 'مقالات' ? ' opgrid' : ''}">${list.map(p => card(p, jobs && AL.jobChip ? AL.jobChip(p) : '')).join('')}</div>` : '<p class="empty">لا توجد أخبار في هذا القسم حالياً</p>'}`;
+    cur = list; const jobs = nk(name) === nk('وظائف وتسجيلات');
+    const body = list.length ? `<div class="grid${name === 'مقالات' ? ' opgrid' : ''}">${list.map(p => card(p, jobs && AL.jobChip ? AL.jobChip(p) : '')).join('')}</div>`
+      : state === 'load' ? '<div class="skel"></div><div class="skel"></div><div class="skel"></div>'
+      : state === 'fail' ? '<p class="empty">تعذّر تحميل أخبار القسم. <button class="btn ghost" data-catretry>إعادة المحاولة</button></p>' : '<p class="empty">لا توجد أخبار في هذا القسم حالياً</p>';
+    el.innerHTML = `<h1 class="pt">${esc(name)}</h1><div class="meta" style="margin-bottom:12px"><button class="btn ghost" data-followcat="${esc(name)}">${S.settings.notifCats.includes(name) ? 'إلغاء متابعة القسم' : 'متابعة القسم'}</button></div>${spons()}${body}${list.length && state === 'fail' ? '<p class="dim sm">تعذّر تحديث القسم — <button class="btn ghost" data-catretry>إعادة المحاولة</button></p>' : ''}`;
   };
-  let sp = null; const spons = () => sp ? `<a class="spb" href="/api/ad-go?id=${sp.id}" target="_blank" rel="noopener sponsored"><span class="sptag">برعاية${sp.sponsor ? ' ' + esc(sp.sponsor) : ''}</span><img src="${esc(sp.img)}" alt="${esc(sp.title)}"></a>` : '';
-  try { sp = ((await AL.loadAdData()) || []).find(a => a.slot === 'sponsor' && nk(a.cat) === nk(name)) || null; if (sp && Math.random() < 0.1) fetch('/api/ad-go', { method: 'POST', body: JSON.stringify({ id: sp.id }), keepalive: true }).catch(() => {}); } catch (e) {}
-  if (name === 'مقالات') { draw(S.opinions); return; }
-  const k = nk(name); const ids0 = S.catIds ? new Set(await AL.idsFor(name)) : null;
-  draw(S.posts.filter(p => (p.catKeys || []).some(x => x.includes(k) || k.includes(x)) || (ids0 && (p.cids || []).some(i => ids0.has(i)))));
-  try { const more = await AL.loadByCat(name); if (more && more.length && AL.live('/c/' + name)) { AL.remember(more); draw(more); } } catch (e) {}
+  const live = () => AL.live('/c/' + name) || AL.live('/c/' + encodeURIComponent(name));
+  AL.loadAdData().then(ads => { sp = (ads || []).find(a => a.slot === 'sponsor' && nk(a.cat) === nk(name)) || null; if (sp) { if (Math.random() < 0.1) fetch('/api/ad-go', { method: 'POST', body: JSON.stringify({ id: sp.id }), keepalive: true }).catch(() => {}); if (live()) draw(cur); } }).catch(() => {});
+  if (name === 'مقالات') { state = 'done'; draw(S.opinions); return; }
+  const k = nk(name), saved = catCache(name), ids0 = S.catIds ? new Set(await AL.idsFor(name).catch(() => [])) : null;
+  const local = S.posts.filter(p => (p.catKeys || []).some(x => x.includes(k) || k.includes(x)) || (ids0 && (p.cids || []).some(i => ids0.has(i))));
+  draw(saved && saved.length ? saved : local);
+  for (let i = 0; i < 3; i++) {
+    try { const more = await AL.loadByCat(name); if (!live()) return; state = 'done'; if (more && more.length) { AL.remember(more); draw(more); } else draw(cur); return; }
+    catch (e) { if (!live()) return; await new Promise(r => setTimeout(r, 600 * (i + 1))); }
+  }
+  if (live()) { state = 'fail'; draw(cur); }
 }
+document.addEventListener('click', e => { if (e.target.closest('[data-catretry]')) AL.route(); });
 function pageVideos(el) {
   setMeta('مكتبة الفيديو', 'فيديوهات أصداء الديرة');
   el.innerHTML = `<h1 class="pt">مكتبة الفيديو</h1><div class="vids all">${S.videos.map(vidCard).join('')}</div>`;
