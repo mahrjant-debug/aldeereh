@@ -225,7 +225,7 @@ function pageHome() {
   <div id="senior"></div>
   <div class="cols"><div class="main"><div class="list">${rest.slice(0, 5).map(p => row(p)).join('')}</div>
     ${section('الأكثر قراءة', '', `<div class="seg" id="mrseg"><button class="on" data-mr="day">اليوم</button><button data-mr="week">الأسبوع</button></div><div id="mrl">${mostHTML('day')}</div>`)}</div>
-  <aside class="side">${section('مقالات الرأي', '/c/' + encodeURIComponent('مقالات'), `<div class="ops">${S.opinions.slice(0, 4).map(opCard).join('')}</div>`)}<div id="pollbox"></div></aside></div>
+  <aside class="side">${section('مقالات الرأي', '/c/' + encodeURIComponent('مقالات'), `<div class="ops">${S.opinions.slice(0, 4).map(opCard).join('')}</div>`)}</aside></div>
   ${S.local && S.local.length ? section('أخبار المنيزلة', '/c/' + encodeURIComponent(LOCAL_CAT), `<div class="list">${S.local.slice(0, 5).map(p => row(p)).join('')}</div>`) : ''}
   ${section('مكتبة الفيديو', '/videos', vbandHTML(), 'dark')}
   ${section('المزيد من الأخبار', '', `<div class="list wide">${rest.slice(5, 9).map(p => row(p)).join('')}</div><div class="grid">${rest.slice(9).map(card).join('')}</div>`)}

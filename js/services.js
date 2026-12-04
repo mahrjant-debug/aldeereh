@@ -5,7 +5,7 @@ const { S, $, $$, esc, store, toast, AR, ago, go, link, section, card, row, page
 const R = (path, fn) => AL.routes.push([path, fn]);
 AL.services = [
   { n: 'الصلاة والطقس', i: 'mosque', h: '/prayer' }, { n: 'التقويم', i: 'calendar_month', h: '/calendar' }, { n: 'دليل المنيزلة', i: 'travel_explore', h: '/directory' },
-  { n: 'استطلاع الأسبوع', i: 'ballot', h: '/poll' }, { n: 'الوظائف', i: 'work', h: '/jobs' }, { n: 'عن المنيزلة', i: 'info', h: '/about' },
+  { n: 'الوظائف', i: 'work', h: '/jobs' }, { n: 'عن المنيزلة', i: 'info', h: '/about' },
   { n: 'متابعاتي', i: 'notifications_active', h: '/follows' }, { n: 'الودجت', i: 'widgets', h: '/widget' }, { n: 'بلّغ عن خبر', i: 'add_a_photo', h: '/send' }
 ];
 const pad = n => String(n).padStart(2, '0');
@@ -120,7 +120,6 @@ function pollHTML() {
   const v = myVote();
   return `<div class="poll"><div class="dim sm">استطلاع الأسبوع</div><h3>${esc(POLL0.q)}</h3>${POLL0.opts.map((o, i) => `<button class="po ${v === i ? 'on' : ''}" data-vote="${i}" ${v != null ? 'disabled' : ''}>${esc(o)}${v === i ? '<span class="material-symbols-rounded">check_circle</span>' : ''}</button>`).join('')}${v != null ? '<div class="dim sm">شكراً لمشاركتك، تم تسجيل صوتك على هذا الجهاز. ستظهر النسب عند ربط الاستطلاع بالموقع.</div>' : ''}</div>`;
 }
-R('/poll', el => { AL.setMeta('استطلاع الأسبوع', POLL0.q); el.innerHTML = page('استطلاع الأسبوع', pollHTML()); });
 
 /* ================= الوظائف ================= */
 function jobDeadline(p) {
@@ -275,7 +274,6 @@ function seniorHTML() {
 /* ================= الربط بالصفحة الرئيسية ================= */
 AL.hooks.afterHome = el => {
   fillStrip();
-  const pb = $('#pollbox', el); if (pb) pb.innerHTML = pollHTML();
   const ib = $('#installbox', el); if (ib) ib.innerHTML = installHTML();
   const sn = $('#senior', el); if (sn) sn.innerHTML = seniorHTML();
   AL.timers.ps = setInterval(() => { if (!document.hidden && $('#pstrip')) $('#pstrip').innerHTML = stripHTML(); }, 60000);
