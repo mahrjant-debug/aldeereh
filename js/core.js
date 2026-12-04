@@ -187,15 +187,17 @@ async function verifyStored() {
 }
 
 /* ---------- Pages ---------- */
-function mostRead(range) {
-  const now = Date.now(), win = range === 'week' ? 7 * 864e5 : 2 * 864e5;
-  let pool = S.posts.filter(p => p.views > 0 && now - Date.parse(p.date) < win);
-  if (pool.length < 3) pool = S.posts.filter(p => p.views > 0);
-  return pool.slice().sort((a, b) => b.views - a.views).slice(0, 5);
+AL.top = { day: [], week: [] };
+function mostRead(range) { // الأرقام من عدّاد التطبيق (/api/view) لأن الموقع الأصلي لا يوفّرها
+  const byId = new Map(S.posts.map(p => [p.id, p]));
+  let list = (AL.top[range] || []).filter(x => byId.has(x.id));
+  if (list.length < 3 && range === 'day') list = (AL.top.week || []).filter(x => byId.has(x.id));
+  return list.slice(0, 5).map(x => Object.assign({}, byId.get(x.id), { views: x.n }));
 }
+AL.loadTop = async () => { try { const r = await fetch('/api/view'); if (!r.ok) return; AL.top = await r.json(); const l = $('#mrl'); if (l) { const on = $('#mrseg .on'); l.innerHTML = mostHTML(on ? on.dataset.mr : 'day'); } } catch (e) {} };
 AL.mostRead = mostRead;
 AL.digestTop = () => { const m = mostRead('day'); return m.length >= 3 ? m : S.posts.slice(0, 5); };
-const mostHTML = range => mostRead(range).map((p, i) => `<a class="mr" href="${link(p)}" data-link><b>${AR(i + 1)}</b><div><div>${esc(p.title)}</div><div class="dim sm">${AR(p.views)} مشاهدة</div></div></a>`).join('') || '<p class="dim sm">لا توجد بيانات مشاهدات بعد</p>';
+const mostHTML = range => mostRead(range).map((p, i) => `<a class="mr" href="${link(p)}" data-link><b>${AR(i + 1)}</b><div><div>${esc(p.title)}</div><div class="dim sm">${AR(p.views)} مشاهدة</div></div></a>`).join('') || '<p class="dim sm">ستظهر هنا الأخبار الأكثر قراءة بمجرد تزايد القراءة</p>';
 
 function vbandHTML() {
   const V = S.videos.slice(0, 10); if (!V.length) return '';
@@ -406,6 +408,9 @@ document.addEventListener('click', e => {
   v.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${v.dataset.yt}?autoplay=1&rel=0&modestbranding=1&playsinline=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="فيديو الخبر"></iframe>`; v.removeAttribute('data-yt'); v.removeAttribute('role');
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.vplayer[data-yt]')) { e.preventDefault(); e.target.click(); } });
+function countView(id) { // مرة واحدة لكل جهاز لكل خبر في اليوم
+  try { const d = new Date().toISOString().slice(0, 10), m = store.get('ald_vw', {}); if (m[id] === d) return; m[id] = d; const ks = Object.keys(m); if (ks.length > 300) ks.slice(0, ks.length - 300).forEach(k => delete m[k]); store.set('ald_vw', m); fetch('/api/view', { method: 'POST', body: JSON.stringify({ id }), keepalive: true }).catch(() => {}); } catch (e) {}
+}
 async function pageArticle(kind, id, el) {
   let p = kind === 'obit' ? (S.obits || []).map(obitPost).find(x => x.id === id) : AL.allKnown().find(x => x.id === id);
   const opinion = kind === 'opinion', key = kind[0] + id;
@@ -427,6 +432,7 @@ async function pageArticle(kind, id, el) {
   }
   if (!AL.live(link(p))) return;
   AL.logRead && AL.logRead(p);
+  if (kind === 'news') countView(p.id);
   if (AL.articleAd) AL.articleAd(p);
   if (kind === 'news') AL.loadVideo(p);
   loadComments(p);

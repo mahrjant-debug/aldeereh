@@ -13,8 +13,11 @@ export async function buildReport(env) {
     get('categories?per_page=100&_fields=id,name').catch(() => [])]);
   const cn = Object.fromEntries(cats.map(c => [c.id, dec(c.name)])), byCat = {};
   posts.forEach(p => (p.categories || []).slice(0, 1).forEach(c => { const n = cn[c] || 'أخرى'; byCat[n] = (byCat[n] || 0) + 1; }));
-  const vw = p => +(p.views || p.post_views || 0);
-  const top = posts.filter(p => vw(p) > 0).sort((a, b) => vw(b) - vw(a)).slice(0, 5).map(p => ({ title: dec((p.title || {}).rendered), url: '/news/' + p.id, views: vw(p) }));
+  // الأكثر قراءة من عدّاد التطبيق (/api/view)
+  const docs = await Promise.all([0, 1, 2, 3, 4, 5, 6].map(i => env.PUSH.get('vd:' + new Date(Date.now() + 3 * 3600e3 - i * 864e5).toISOString().slice(0, 10), 'json')));
+  const tot = {}; docs.forEach(d => d && Object.entries(d).forEach(([k, v]) => tot[k] = (tot[k] || 0) + v));
+  const tt = Object.fromEntries(posts.map(p => [p.id, dec((p.title || {}).rendered)]));
+  const top = Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, n]) => ({ title: tt[id] || 'خبر ' + id, url: '/news/' + id, views: n }));
   const subs = await count(env, 's:');
   const sinceMs = since.getTime(); let sub7 = 0;
   { const l = await env.PUSH.list({ prefix: 'n:', limit: 1000 }); sub7 = l.keys.filter(k => parseInt(k.name.slice(2, 10), 36) >= sinceMs).length; }
